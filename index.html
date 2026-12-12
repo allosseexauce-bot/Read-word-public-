@@ -857,7 +857,7 @@ const PAY_METHODS = [
 /* ================= État ================= */
 const state = {
   lang: localStorage.getItem("lm-lang") || (/^en/i.test(navigator.language) ? "en" : "fr"),
-  cur: localStorage.getItem("lm-cur") || "EUR",
+  cur: localStorage.getItem("rw-currency") || "EUR",
   filter: { cat: "all", type: "all" },
   account: JSON.parse(localStorage.getItem("lm-user") || "null"),
   activeItem: null
@@ -904,7 +904,7 @@ function applyI18n(){
 $("#langFr").addEventListener("click", () => setLang("fr"));
 $("#langEn").addEventListener("click", () => setLang("en"));
 function setLang(l){ state.lang = l; localStorage.setItem("lm-lang", l); applyI18n(); }
-$("#curSelect").addEventListener("change", e => { state.cur = e.target.value; localStorage.setItem("lm-cur", state.cur); refreshPrices(); renderCheckoutTotal(); });
+$("#curSelect").addEventListener("change", e => { state.cur = e.target.value; localStorage.setItem("rw-currency", state.cur); refreshPrices(); renderCheckoutTotal(); });
 
 /* ================= Rendu : catégories ================= */
 function renderCats(){
