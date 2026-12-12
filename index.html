@@ -876,7 +876,7 @@ function fmt(xof, priceEUR=null){
   if (state.cur === "USD") return "$" + v.toFixed(2);
   return "€" + v.toFixed(2);
 }
-function splitEUR(priceEUR){const half=(Number(priceEUR)||0)/2;return {author:half,platform:half};}
+function splitEUR(priceEUR){const cents=Math.round((Number(priceEUR)||0)*100);const author=Math.floor(cents/2);const platform=cents-author;return {author:author/100,platform:platform/100};}
 function refreshPrices(){ $$("[data-price]").forEach(el => { el.textContent = fmt(Number(el.dataset.price)); }); }
 
 async function loadRates(){
