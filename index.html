@@ -998,3 +998,190 @@ function renderFilters(){
   $$("#filter-row .chip").forEach(b => b.addEventListener("click", () => {
     const id = b.dataset.chip;
     if (id === "ever" || id === "season"){ state.filter.type = id; state.filter.cat = "all"; }
+    else { state.filter.cat = id; state.filter.type = "all"; }
+    renderFilters(); renderCatalogue();
+  }));
+}
+
+function renderCatalogue(){
+  let list = allItems();
+  const f = state.filter;
+  if (f.cat !== "all") list = list.filter(i => i.cat === f.cat);
+  if (f.type === "ever") list = list.filter(i => i.ever);
+  if (f.type === "season") list = list.filter(i => i.ever === false);
+  $("#catalogue-books").innerHTML = list.length
+    ? list.map(bookCard).join("")
+    : `<p class="empty" style="grid-column:1/-1">${t("empty.noResults")}</p>`;
+  bindBookButtons($("#catalogue-books"));
+}
+
+function bindBookButtons(scope){
+  $$("[data-book]", scope).forEach(b => b.addEventListener("click", () => {
+    const it = allItems().find(x => x.id === b.dataset.book);
+    openCheckout(it);
+  }));
+}
+
+/* ================= Bande saisonnière ================= */
+function renderSeason(){
+  const items = [...BOOKS.filter(b => b.ever === false), ...EXTRAS];
+  $("#season-list").innerHTML = items.map(it => `
+    <div class="season-item">
+      <div><b>${itemTitle(it)}</b><span>${itemDesc(it)}</span></div>
+      <div style="text-align:right;min-width:120px">
+        <span class="price">${fmt(it.price)}</span><br>
+        <button class="btn btn-sm" style="background:rgba(255,255,255,.16);color:#fff;margin-top:6px" data-book="${it.id}">${t("buy.cta")}</button>
+      </div>
+    </div>`).join("");
+  bindBookButtons($("#season-list"));
+}
+
+/* ================= Tunnel de paiement (démo) ================= */
+const overlay = $("#checkoutOverlay");
+function openCheckout(it){
+  state.activeItem = it;
+  $("#ck-book").textContent = `${itemTitle(it)} · ${t("badge.pages").replace("{n}", it.pages)}`;
+  $("#ck-method").innerHTML = PAY_METHODS.map(m => `<option value="${m.id}">${m[state.lang]}</option>`).join("");
+  $("#ck-msg").style.display = "none";
+  renderCheckoutTotal();
+  overlay.classList.add("open");
+}
+function renderCheckoutTotal(){
+  if (!state.activeItem) return;
+  $("#ck-total").textContent = fmt(state.activeItem.price,state.activeItem.priceEUR);
+  const split=splitEUR(state.activeItem.priceEUR||0);
+  const share=$("#ck-share");
+  if(share)share.textContent=`Partage prévu : auteur €${split.author.toFixed(2)} · READ WORLD €${split.platform.toFixed(2)} (avant frais de paiement).`;
+}
+function closeCheckout(){ overlay.classList.remove("open"); }
+$$("[data-close]", overlay).forEach(b => b.addEventListener("click", closeCheckout));
+overlay.addEventListener("click", e => { if (e.target === overlay) closeCheckout(); });
+$("#ck-pay").addEventListener("click", () => {
+  $("#ck-msg").textContent = "Aucun paiement n'a été débité : la passerelle réelle reste à connecter. La répartition affichée est une estimation 50 % auteur / 50 % READ WORLD, avant frais de paiement.";
+  $("#ck-msg").style.display = "block";
+});
+
+/* ================= Compte démo ================= */
+let accountMode = "login";
+$$("[data-tab]").forEach(b => b.addEventListener("click", () => {
+  accountMode = b.dataset.tab;
+  $$("[data-tab]").forEach(x => x.classList.toggle("on", x === b));
+  $("#nameField").style.display = accountMode === "register" ? "block" : "none";
+  $("#accountSubmit").textContent = accountMode === "register" ? t("ac.submitReg") : t("ac.submit");
+}));
+$("#accountForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const name = (fd.get("name") || fd.get("email") || "").toString();
+  state.account = { name, email: fd.get("email"), phone: fd.get("phone"), at: new Date().toISOString() };
+  localStorage.setItem("lm-user", JSON.stringify(state.account));
+  renderHeaderAccount();
+  const box = $("#accountMsg");
+  box.textContent = t("ac.welcome").replace("{name}", state.account.name.split("@")[0]);
+  box.style.display = "block";
+});
+
+/* ================= Configuration propriétaire ================= */
+const CFG_PATH = { "supabase.url":"supabase.url", "supabase.anonKey":"supabase.anonKey",
+  "pay.fedapay":"payments.fedapay.publicKey", "pay.kkiapay":"payments.kkiapay.publicKey",
+  "pay.paydunya":"payments.paydunya.publicKey", "pay.cinetpay":"payments.cinetpay.apiKey",
+  "pay.stripe":"payments.stripe.publicKey", "brevo.key":"brevo.apiKey" };
+function loadCfg(){
+  const saved = JSON.parse(localStorage.getItem("lm-cfg") || "{}");
+  Object.entries(CFG_PATH).forEach(([field, path]) => {
+    const el = $(`[data-cfg="${field}"]`);
+    if (el) el.value = saved[path] || "";
+  });
+}
+$("#saveCfg").addEventListener("click", () => {
+  const saved = {};
+  Object.entries(CFG_PATH).forEach(([field, path]) => {
+    const el = $(`[data-cfg="${field}"]`);
+    if (el) saved[path] = el.value.trim();
+  });
+  localStorage.setItem("lm-cfg", JSON.stringify(saved));
+  const msg = $("#cfgMsg"); msg.style.display = "block";
+  setTimeout(() => msg.style.display = "none", 6000);
+});
+
+/* ================= Navigation ================= */
+function router(){
+  const hash = location.hash.replace("#/", "") || "";
+  const views = { "":"view-home", "home":"view-home", "catalogue":"view-catalogue",
+                  "compte":"view-compte", "gestion":"view-gestion" };
+  const key = views[hash] || "view-home";
+  $$(".view").forEach(v => v.classList.toggle("on", v.id === key));
+  $$("[data-nav]").forEach(a => a.classList.toggle("active",
+    (a.dataset.nav === "home" && key === "view-home") ||
+    (a.dataset.nav === "catalogue" && key === "view-catalogue")));
+  $("#mainNav").classList.remove("open");
+  window.scrollTo({ top: 0, behavior: "instant" });
+  observeReveals();
+}
+$$("[data-link]").forEach(a => a.addEventListener("click", () => {
+  setTimeout(router, 0);
+}));
+$$("[data-open-account]").forEach(b => b.addEventListener("click", e => {
+  e.preventDefault(); location.hash = "#/compte";
+}));
+$("#menuBtn").addEventListener("click", () => $("#mainNav").classList.toggle("open"));
+window.addEventListener("hashchange", router);
+
+/* ================= Animations d'apparition ================= */
+let io;
+function observeReveals(){
+  io = io || new IntersectionObserver(entries => entries.forEach(en => {
+    if (en.isIntersecting){ en.target.classList.add("in"); io.unobserve(en.target); }
+  }), { threshold: .12 });
+  $$(".reveal:not(.in)").forEach(el => io.observe(el));
+}
+
+/* ================= PWA (manifest injecté) ================= */
+(function(){
+  const manifest = {
+    name: "READ WORLD · ReadWorld", short_name: "READ WORLD",
+    start_url: ".", display: "standalone",
+    background_color: "#F7F1E7", theme_color: "#0B4F4A",
+    icons: [{ src: "read-world-background.png", sizes: "512x512", type: "image/jpeg" }]
+  };
+  const link = document.createElement("link");
+  link.rel = "manifest";
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" }));
+  document.head.appendChild(link);
+})();
+
+
+function applySavedPreferences(){
+  const p=JSON.parse(localStorage.getItem('rw-prefs')||'{}');
+  const theme=p.theme||'light';
+  document.body.classList.toggle('theme-dark',theme==='dark'||(theme==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches));
+  const tEl=document.querySelector('#rwTheme');if(tEl)tEl.value=theme;
+  const sEl=document.querySelector('#rwBookSize');if(sEl)sEl.value=p.size||'normal';
+  const lEl=document.querySelector('#rwBookLayout');if(lEl)lEl.value=p.layout||'grid';
+  document.querySelectorAll('.book-stage').forEach(el=>{el.style.transform=p.size==='large'?'scale(1.08)':p.size==='compact'?'scale(.88)':''});
+  document.querySelectorAll('.book-grid').forEach(el=>{el.classList.toggle('book-list',p.layout==='list')});
+}
+function saveRWPreferences(){
+  const p={theme:document.querySelector('#rwTheme').value,size:document.querySelector('#rwBookSize').value,layout:document.querySelector('#rwBookLayout').value};
+  localStorage.setItem('rw-prefs',JSON.stringify(p));applySavedPreferences();document.querySelector('#personalMsg').textContent='Préférences enregistrées sur cet appareil.';
+}
+function renderHeaderAccount(){
+  const b=document.querySelector('[data-open-account]');if(!b)return;
+  if(state.account){b.innerHTML='<span class="avatar-icon" aria-label="Mon compte">●</span>';b.title=state.account.name||state.account.email||'Mon compte';b.setAttribute('aria-label','Mon compte');}
+  else {b.textContent=t('nav.login');b.removeAttribute('title');}
+}
+const prefButton=document.querySelector('#savePersonalization');if(prefButton)prefButton.addEventListener('click',saveRWPreferences);
+
+/* ================= Init ================= */
+function renderAll(){ renderCats(); renderHomeBooks(); renderFilters(); renderCatalogue(); renderSeason(); }
+loadCfg();
+applyI18n();
+renderHeaderAccount();
+applySavedPreferences();
+router();
+loadRates();
+observeReveals();
+document.querySelector(".foot-bottom").textContent = t("ft.legal");
+</script>
+</body>
+</html>
